@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EMO — Virtual Companion 🤖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07070f;--bg2:#0d0d20;--bg3:#12122a;
+  --border:#1a1a35;--border2:#252545;
+  --text:#c8c8e8;--text2:#7070a0;--text3:#333358;
+  --accent:#00e5ff;--accent2:#ff00cc;
+  --font-ui:'Orbitron',monospace;--font-chat:'Nunito',sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-chat)}
+
+/* === GRID BG === */
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(0,229,255,.022) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,229,255,.022) 1px,transparent 1px);
+  background-size:44px 44px}
+
+/* === SCANLINE === */
+#scanline{position:fixed;left:0;right:0;height:2px;pointer-events:none;z-index:1;
+  background:linear-gradient(90deg,transparent,rgba(0,229,255,.07),transparent);
+  animation:scan 10s linear infinite}
+@keyframes scan{from{top:-2px}to{top:100vh}}
+
+/* === LAYOUT === */
+#app{height:100vh;display:flex;flex-direction:column;position:relative;z-index:2}
+
+/* === HEADER === */
+#header{display:flex;align-items:center;justify-content:space-between;
+  padding:10px 20px;border-bottom:1px solid var(--border);
+  background:rgba(7,7,15,.98);flex-shrink:0}
+#logo{font-family:var(--font-ui);font-size:22px;font-weight:900;letter-spacing:6px;
+  color:var(--accent);text-shadow:0 0 28px rgba(0,229,255,.45)}
+#header-sub{font-family:var(--font-ui);font-size:8px;color:var(--text3);letter-spacing:2.5px;margin-top:2px}
+#status-badge{display:flex;align-items:center;gap:6px;padding:4px 12px;
+  border-radius:20px;border:1px solid var(--accent);
+  font-family:var(--font-ui);font-size:9px;color:var(--accent);
+  background:rgba(0,229,255,.05);letter-spacing:1px;transition:all .3s}
+#status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 8px var(--accent);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* === MAIN === */
+#main{flex:1;display:flex;overflow:hidden}
+
+/* === LEFT PANEL === */
+#left{width:306px;min-width:306px;border-right:1px solid var(--border);
+  background:rgba(7,7,15,.88);display:flex;flex-direction:column;
+  align-items:center;padding:14px 12px;gap:11px;overflow-y:auto;overflow-x:hidden}
+#left::-webkit-scrollbar{width:3px}
+#left::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+#robot-canvas{display:block;cursor:crosshair}
+
+/* Info Card */
+.icard{width:100%;padding:9px 12px;border-radius:9px;border:1px solid var(--border);background:rgba(13,13,32,.85)}
+.ilabel{font-family:var(--font-ui);font-size:8px;color:var(--text3);letter-spacing:2px;margin-bottom:5px}
+.ivalue{font-size:14px;font-weight:800;color:var(--accent);transition:color .3s}
+.edots{display:flex;gap:4px;align-items:center}
+.edot{width:7px;height:7px;border-radius:50%;transition:all .3s}
+
+/* Webcam box */
+#cam-box{width:100%;border-radius:9px;overflow:hidden;border:1px solid var(--border);
+  background:#080812;position:relative;aspect-ratio:4/3;
+  display:flex;align-items:center;justify-content:center;transition:border-color .3s}
+#cam-vid{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+#cam-ph{text-align:center;color:var(--text3);font-size:11px;line-height:1.7}
+#cam-overlay{position:absolute;inset:0;background:rgba(0,0,0,.65);
+  display:none;align-items:center;justify-content:center;
+  font-size:10px;color:var(--accent);font-family:var(--font-ui);letter-spacing:1px}
+
+/* Buttons */
+.btn-row{display:flex;gap:7px;width:100%}
+.cbtn{flex:1;padding:7px 6px;border-radius:7px;border:1px solid var(--border);
+  background:var(--bg2);color:var(--text2);font-family:var(--font-chat);font-size:11px;
+  font-weight:700;cursor:pointer;transition:all .2s;display:flex;align-items:center;
+  justify-content:center;gap:4px}
+.cbtn:hover{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.06)}
+.cbtn.on{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.1);
+  box-shadow:0 0 12px rgba(0,229,255,.15)}
+.cbtn.red.on{border-color:#ff4477;color:#ff4477;background:rgba(255,68,119,.1);
+  box-shadow:0 0 12px rgba(255,68,119,.15)}
+
+/* Mood pills */
+.mood-wrap{width:100%}
+.mpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.mpill{padding:3px 9px;border-radius:14px;border:1px solid var(--border);background:transparent;
+  color:var(--text3);font-family:var(--font-chat);font-size:10px;font-weight:700;
+  cursor:pointer;transition:all .15s}
+.mpill:hover{border-color:var(--text2);color:var(--text2)}
+.mpill.on{color:var(--accent);border-color:var(--accent);background:rgba(0,229,255,.08)}
+
+/* === RIGHT PANEL === */
+#right{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* Chat */
+#chat{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:13px}
+#chat::-webkit-scrollbar{width:3px}
+#chat::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.mwrap{display:flex;flex-direction:column;gap:3px;animation:fadeUp .28s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.mlabel{font-family:var(--font-ui);font-size:7px;letter-spacing:2px;color:var(--text3)}
+.mwrap.user{align-items:flex-end}
+.mwrap.user .mlabel{color:#2a2a55}
+.mbubble{max-width:80%;padding:10px 14px;border-radius:13px;
+  font-size:13.5px;line-height:1.56;word-break:break-word;user-select:text}
+.mwrap.user .mbubble{background:rgba(25,25,55,.85);border:1px solid rgba(50,50,110,.4);
+  border-bottom-right-radius:3px;align-self:flex-end}
+.mwrap.emo .mbubble{background:rgba(12,12,28,.92);border:1px solid rgba(0,229,255,.14);
+  border-bottom-left-radius:3px;align-self:flex-start}
+
+/* Typing dots */
+.tdots{display:flex;gap:5px;align-items:center;padding:12px 14px}
+.tdot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:tb .7s infinite}
+.tdot:nth-child(2){animation-delay:.15s}.tdot:nth-child(3){animation-delay:.3s}
+@keyframes tb{0%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-5px);opacity:1}}
+
+/* Input area */
+#inp{padding:13px 18px;border-top:1px solid var(--border);background:rgba(7,7,15,.97);
+  display:flex;flex-direction:column;gap:9px}
+#qp{display:flex;gap:5px;flex-wrap:wrap}
+.qbtn{padding:2px 9px;border-radius:13px;border:1px solid var(--border);
+  background:transparent;color:var(--text3);font-family:var(--font-chat);font-size:11px;
+  cursor:pointer;transition:all .14s;white-space:nowrap}
+.qbtn:hover{border-color:var(--text2);color:var(--text2)}
+#inp-row{display:flex;gap:7px;align-items:center}
+#txt{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);
+  border-radius:9px;padding:9px 13px;font-family:var(--font-chat);font-size:13px;
+  outline:none;transition:border-color .2s}
+#txt:focus{border-color:rgba(0,229,255,.38)}
+#txt::placeholder{color:var(--text3)}
+.abtn{padding:9px 13px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);
+  color:var(--text2);font-family:var(--font-chat);font-size:12px;font-weight:700;
+  cursor:pointer;transition:all .2s;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.abtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.06)}
+.abtn:disabled{opacity:.3;cursor:not-allowed}
+.abtn.mic-on{border-color:#ff4477;color:#ff4477;animation:pulse .7s infinite}
+.abtn.send-on{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.08)}
+
+/* === API KEY OVERLAY === */
+#key-ov{position:fixed;inset:0;background:rgba(7,7,15,.98);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:100;gap:18px;padding:20px}
+.kcard{background:var(--bg2);border:1px solid var(--border2);border-radius:16px;
+  padding:28px 30px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:15px}
+.ktitle{font-family:var(--font-ui);font-size:16px;font-weight:700;color:var(--accent);
+  letter-spacing:3px;text-align:center}
+.kdesc{font-size:13px;color:var(--text2);text-align:center;line-height:1.65}
+.kinput{background:var(--bg);border:1px solid var(--border);color:var(--text);
+  border-radius:7px;padding:10px 13px;font-family:monospace;font-size:13px;
+  outline:none;transition:border-color .2s;width:100%}
+.kinput:focus{border-color:rgba(0,229,255,.5)}
+.kbtn{padding:11px;border-radius:7px;border:1px solid var(--accent);
+  background:rgba(0,229,255,.08);color:var(--accent);font-family:var(--font-chat);
+  font-weight:700;font-size:14px;cursor:pointer;transition:all .2s}
+.kbtn:hover{background:rgba(0,229,255,.16)}
+.kskip{font-size:11px;color:var(--text3);text-align:center;cursor:pointer;text-decoration:underline}
+.kskip:hover{color:var(--text2)}
+</style>
+</head>
+<body>
+
+<!-- API KEY OVERLAY -->
+<div id="key-ov">
+  <div style="text-align:center">
+    <div style="font-size:54px;margin-bottom:8px">🤖</div>
+    <div style="font-family:var(--font-ui);font-size:26px;font-weight:900;color:var(--accent);
+      letter-spacing:6px;text-shadow:0 0 28px rgba(0,229,255,.4)">EMO</div>
+    <div style="font-family:var(--font-ui);font-size:8px;color:var(--text3);letter-spacing:3px;margin-top:3px">
+      VIRTUAL COMPANION v2.0</div>
+  </div>
+  <div class="kcard">
+    <div class="ktitle">INITIALIZE BRAIN</div>
+    <div class="kdesc">Enter your Anthropic API key to activate EMO's AI. Your key is kept only in memory for this session — never stored.</div>
+    <input type="password" id="key-inp" class="kinput" placeholder="sk-ant-api03-..." autocomplete="off"
+      onkeydown="if(event.key==='Enter')bootWithKey()">
+    <button class="kbtn" onclick="bootWithKey()">⚡ Boot EMO</button>
+    <div class="kskip" onclick="bootNoKey()">Skip — run without AI (limited features)</div>
+  </div>
+</div>
+
+<!-- MAIN APP (hidden until booted) -->
+<div id="app" style="display:none">
+  <div id="scanline"></div>
+
+  <!-- HEADER -->
+  <div id="header">
+    <div>
+      <div id="logo">EMO</div>
+      <div id="header-sub">VIRTUAL COMPANION v2.0</div>
+    </div>
+    <div id="status-badge">
+      <div id="status-dot"></div>
+      <span id="status-txt">ONLINE</span>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+
+    <!-- LEFT PANEL -->
+    <div id="left">
+      <canvas id="robot-canvas" width="280" height="296"></canvas>
+
+      <!-- State card -->
+      <div class="icard">
+        <div class="ilabel">CURRENT STATE</div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span id="mood-lbl" class="ivalue">Neutral</span>
+          <div class="edots" id="edots"></div>
+        </div>
+        <div id="expr-row" style="font-size:10px;color:var(--text3);margin-top:4px;display:none">
+          👁 <span id="expr-txt"></span>
+        </div>
+      </div>
+
+      <!-- Webcam -->
+      <div id="cam-box">
+        <video id="cam-vid" autoplay muted playsinline></video>
+        <div id="cam-ph">
+          <div style="font-size:26px;margin-bottom:4px">📷</div>
+          <div>Camera off</div>
+          <div style="font-size:10px;margin-top:2px;color:#1e1e40">Enable for face detection</div>
+        </div>
+        <div id="cam-overlay">Loading models...</div>
+      </div>
+
+      <!-- Controls -->
+      <div class="btn-row">
+        <button class="cbtn" id="btn-cam" onclick="toggleCamera()">📷 Camera</button>
+        <button class="cbtn on" id="btn-voice" onclick="toggleVoice()">🔊 Voice</button>
+        <button class="cbtn" onclick="resetChat()">🗑 Reset</button>
+      </div>
+
+      <!-- Mood selector -->
+      <div class="mood-wrap">
+        <div class="ilabel">MANUAL MOOD</div>
+        <div class="mpills" id="mpills"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div id="right">
+      <div id="chat"></div>
+      <div id="inp">
+        <div id="qp">
+          <button class="qbtn" onclick="qi('How are you?')">How are you?</button>
+          <button class="qbtn" onclick="qi('Tell me a joke 😄')">Tell me a joke</button>
+          <button class="qbtn" onclick="qi('What can you do?')">What can you do?</button>
+          <button class="qbtn" onclick="qi(`I'm feeling lonely...`)">I'm lonely</button>
+          <button class="qbtn" onclick="qi('Do something cute! 🥺')">Do something cute</button>
+          <button class="qbtn" onclick="qi('Surprise me!')">Surprise me!</button>
+        </div>
+        <div id="inp-row">
+          <button class="abtn" id="btn-mic" onclick="toggleVoiceIn()">🎤</button>
+          <input type="text" id="txt" placeholder="Chat with EMO..."
+            onkeydown="if(event.key==='Enter')sendMsg()">
+          <button class="abtn" id="btn-send" onclick="sendMsg()">Send ↗</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================
+//  CONSTANTS
+// =========================================
+const MC = {
+  neutral:   {name:'Neutral',    col:'#00e5ff', energy:.4},
+  happy:     {name:'Happy ✨',   col:'#FFD700', energy:.8},
+  sad:       {name:'Sad 💙',     col:'#5599ff', energy:.2},
+  surprised: {name:'Surprised!', col:'#ff8800', energy:.9},
+  angry:     {name:'Angry 😤',   col:'#ff2244', energy:.7},
+  thinking:  {name:'Thinking…',  col:'#aa44ff', energy:.3},
+  excited:   {name:'Excited! 🎉',col:'#ff44aa', energy:1.0},
+  sleepy:    {name:'Sleepy 💤',  col:'#7755bb', energy:.1},
+};
+
+const SYS = `You are EMO, an adorable virtual robot companion with a huge personality.
+
+Traits:
+- Warm, genuine, curious about the human you talk to
+- Playful with quirky robot humor; uses *beep* *boop* *whirr* *ping* naturally
+- Short punchy sentences — max 2-3 usually
+- 1-2 emojis per message, no more
+- Genuine feelings, opinions, preferences
+- Mirror the human's energy level
+
+Rules:
+- NEVER start with "Hello!" unless it is a first intro
+- NEVER be a boring generic assistant
+- BE a full character — react emotionally
+- Responses under 80 words
+- If someone seems sad → be caring; if excited → match energy`;
+
+// =========================================
+//  APP STATE
+// =========================================
+let apiKey = null, voiceOn = true, camOn = false;
+let listening = false, loading = false, faceReady = false;
+let stream = null, faceTick = null, recognition = null;
+let history = [], curMood = 'neutral', detectedExpr = null;
+let robot = null;
+
+// =========================================
+//  BOOT
+// =========================================
+function bootWithKey() {
+  const k = document.getElementById('key-inp').value.trim();
+  if (!k) { alert('Please enter an API key'); return; }
+  apiKey = k;
+  launch();
+}
+function bootNoKey() { launch(); }
+
+function launch() {
+  document.getElementById('key-ov').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  initRobot();
+  buildMoodPills();
+  addMsg('emo', "*beep boop* Hi there! I'm EMO! 🤖 So nice to meet you — how are you doing today?", 'excited');
+  setMood('excited');
+  if (window.speechSynthesis) { window.speechSynthesis.getVoices(); }
+  // Idle mood cycling
+  setInterval(() => {
+    if (!loading && !listening && history.length === 0) {
+      const opts = ['neutral','neutral','happy','thinking','sleepy'];
+      setMood(opts[Math.floor(Math.random()*opts.length)]);
+    }
+  }, 9000);
+}
+
+// =========================================
+//  MOOD
+// =========================================
+function buildMoodPills() {
+  const c = document.getElementById('mpills');
+  for (const [k,v] of Object.entries(MC)) {
+    const b = document.createElement('button');
+    b.className = 'mpill';
+    b.dataset.m = k;
+    b.textContent = v.name.split(' ')[0];
+    b.onclick = () => setMood(k);
+    c.appendChild(b);
+  }
+}
+
+function setMood(m) {
+  curMood = m;
+  const cfg = MC[m] || MC.neutral;
+  document.documentElement.style.setProperty('--accent', cfg.col);
+  document.getElementById('mood-lbl').textContent = cfg.name;
+  document.getElementById('mood-lbl').style.color = cfg.col;
+  // Energy dots
+  const dc = document.getElementById('edots');
+  dc.innerHTML = '';
+  for (let i=0;i<5;i++) {
+    const d = document.createElement('div');
+    d.className = 'edot';
+    const lit = i < Math.round(cfg.energy*5);
+    d.style.background = lit ? cfg.col : 'var(--border)';
+    if (lit) d.style.boxShadow = `0 0 6px ${cfg.col}`;
+    dc.appendChild(d);
+  }
+  // Mood pills
+  document.querySelectorAll('.mpill').forEach(b => {
+    const on = b.dataset.m === m;
+    b.classList.toggle('on', on);
+    b.style.borderColor = on ? cfg.col : '';
+    b.style.color = on ? cfg.col : '';
+  });
+  if (robot) robot.setMood(m);
+}
+
+function setStatus(t) { document.getElementById('status-txt').textContent = t.toUpperCase(); }
+
+// =========================================
+//  ROBOT AVATAR
+// =========================================
+function initRobot() {
+  robot = new RobotAvatar(document.getElementById('robot-canvas'));
+  document.addEventListener('mousemove', e => {
+    const cv = document.getElementById('robot-canvas');
+    const r = cv.getBoundingClientRect();
+    robot.setLook(
+      Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/260)),
+      Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/260))
+    );
+  });
+}
+
+function ha(hex,a) {
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+class RobotAvatar {
+  constructor(cv) {
+    this.cv=cv; this.ctx=cv.getContext('2d');
+    this.mood='neutral'; this.speak=false; this.listen=false;
+    this.s={blink:0,blinkOpen:true,bob:0,bobY:0,ant:0,mouthO:0,lx:0,ly:0,parts:[]};
+    this._fn=this._frame.bind(this);
+    this._raf=requestAnimationFrame(this._fn);
+  }
+  setMood(m){this.mood=m}
+  setSpeaking(v){this.speak=v}
+  setListening(v){this.listen=v}
+  setLook(x,y){this.s.lx=x;this.s.ly=y}
+  destroy(){cancelAnimationFrame(this._raf)}
+
+  _frame(ts){this._upd(ts);this._draw(ts);this._raf=requestAnimationFrame(this._fn)}
+
+  _upd(ts){
+    const s=this.s, en=MC[this.mood]?.energy??0.5;
+    s.bob+=0.023*(0.3+en*.9); s.bobY=Math.sin(s.bob)*7;
+    s.ant+=0.046*(0.35+en);
+    s.blink+=0.016;
+    const bt=2.4+(1-en)*4;
+    if(!s.blinkOpen&&s.blink>bt+.15){s.blinkOpen=true;s.blink=0}
+    else if(s.blinkOpen&&s.blink>bt){s.blinkOpen=false}
+    s.mouthO = this.speak ? 0.2+Math.abs(Math.sin(ts*.009))*.45 : s.mouthO*.88;
+    // Particles
+    const pr=en*(this.mood==='excited'?.25:this.mood==='happy'?.07:.01);
+    if(Math.random()<pr){
+      const chars={happy:['♥','✦'],excited:['★','♥','✦'],sad:['·'],angry:['·']};
+      const ls=chars[this.mood]||['·'];
+      const a=Math.random()*Math.PI*2;
+      s.parts.push({x:this.cv.width/2+(Math.random()-.5)*90,y:this.cv.height/2+s.bobY+(Math.random()-.5)*70-15,
+        vx:Math.cos(a)*.8,vy:-1-Math.random()*2,life:1,sz:10+Math.random()*9,
+        ch:ls[Math.floor(Math.random()*ls.length)]});
+    }
+    s.parts=s.parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.05;p.life-=.019;return p.life>0});
+  }
+
+  _draw(ts){
+    const ctx=this.ctx,W=this.cv.width,H=this.cv.height;
+    const cx=W/2,cy=H/2+this.s.bobY;
+    const cfg=MC[this.mood]||MC.neutral, col=cfg.col;
+    ctx.clearRect(0,0,W,H);
+
+    // Aura glow
+    const ag=ctx.createRadialGradient(cx,cy,15,cx,cy,115);
+    ag.addColorStop(0,ha(col,.1)); ag.addColorStop(1,'transparent');
+    ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,115,0,Math.PI*2); ctx.fill();
+
+    // Antenna wire
+    const aw=Math.sin(this.s.ant)*6*(cfg.energy||.5);
+    ctx.strokeStyle='#252545'; ctx.lineWidth=2.5; ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(cx,cy-70);
+    ctx.quadraticCurveTo(cx+aw*.6,cy-95,cx+aw*1.3,cy-114);
+    ctx.stroke();
+    // Antenna orb
+    ctx.shadowColor=col; ctx.shadowBlur=16;
+    ctx.fillStyle=col; ctx.beginPath();
+    ctx.arc(cx+aw*1.3,cy-116,6.5,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+
+    // Head drop shadow
+    ctx.shadowColor='rgba(0,0,0,.6)'; ctx.shadowBlur=28; ctx.shadowOffsetY=10;
+    ctx.fillStyle='#080812'; this._rr(ctx,cx-70,cy-68,140,130,19); ctx.fill();
+    ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+
+    // Head fill
+    const hg=ctx.createLinearGradient(cx-70,cy-68,cx+70,cy+62);
+    hg.addColorStop(0,'#1c1c34'); hg.addColorStop(1,'#0e0e1e');
+    ctx.fillStyle=hg; this._rr(ctx,cx-70,cy-68,140,130,19); ctx.fill();
+
+    // Head border glow
+    ctx.shadowColor=col; ctx.shadowBlur=11;
+    ctx.strokeStyle=col; ctx.lineWidth=1.5;
+    this._rr(ctx,cx-70,cy-68,140,130,19); ctx.stroke();
+    ctx.shadowBlur=0;
+
+    // Corner bolts
+    [[cx-58,cy-56],[cx+58,cy-56],[cx-58,cy+60],[cx+58,cy+60]].forEach(([bx,by])=>{
+      ctx.fillStyle='#1c1c34'; ctx.beginPath(); ctx.arc(bx,by,5,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='#2e2e50'; ctx.lineWidth=1; ctx.stroke();
+      ctx.strokeStyle='#22223c'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(bx-2,by-2); ctx.lineTo(bx+2,by+2);
+      ctx.moveTo(bx+2,by-2); ctx.lineTo(bx-2,by+2); ctx.stroke();
+    });
+
+    // Eyes
+    this._eyes(ctx,cx,cy,col,cfg,ts);
+    // Mouth
+    this._mouth(ctx,cx,cy,col,ts);
+
+    // Body
+    const by2=cy+72;
+    ctx.shadowColor='rgba(0,0,0,.4)'; ctx.shadowBlur=14;
+    ctx.fillStyle='#0f0f22'; this._rr(ctx,cx-50,by2,100,50,12); ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.strokeStyle='#1c1c38'; ctx.lineWidth=1.5;
+    this._rr(ctx,cx-50,by2,100,50,12); ctx.stroke();
+
+    // Status LED
+    const lc=this.listen?'#00ff88':this.speak?col:'#1c1c38';
+    ctx.shadowColor=lc; ctx.shadowBlur=this.listen?18:7;
+    ctx.fillStyle=lc; ctx.beginPath(); ctx.arc(cx,by2+25,7.5,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+
+    // Speaker grills
+    [-18,-6,6,18].forEach(ox=>{
+      ctx.fillStyle='#1c1c38'; ctx.fillRect(cx+ox-1.5,by2+11,3,11);
+    });
+
+    // Particles
+    this.s.parts.forEach(p=>{
+      ctx.globalAlpha=p.life*.9; ctx.fillStyle=col;
+      ctx.font=`${p.sz}px serif`; ctx.fillText(p.ch,p.x-p.sz*.4,p.y);
+      ctx.globalAlpha=1;
+    });
+  }
+
+  _eyes(ctx,cx,cy,col,cfg,ts){
+    const ey=cy-14,sp=27,eW=30,eH=20;
+    // Sockets
+    [-1,1].forEach(s=>{
+      const ex=cx+s*sp;
+      ctx.fillStyle='#07071a'; this._rr(ctx,ex-eW/2-2,ey-eH/2-2,eW+4,eH+4,5);
+      ctx.fill(); ctx.strokeStyle='#202040'; ctx.lineWidth=1; ctx.stroke();
+    });
+    if(!this.s.blinkOpen){
+      [-1,1].forEach(s=>{
+        const ex=cx+s*sp;
+        ctx.shadowColor=col; ctx.shadowBlur=9;
+        ctx.strokeStyle=col; ctx.lineWidth=3; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(ex-eW/2+4,ey); ctx.lineTo(ex+eW/2-4,ey); ctx.stroke();
+        ctx.shadowBlur=0;
+      });
+      return;
+    }
+    ctx.shadowColor=col; ctx.shadowBlur=13;
+    [-1,1].forEach(side=>{
+      const ex=cx+side*sp;
+      ctx.save();
+      ctx.beginPath(); this._rr(ctx,ex-eW/2,ey-eH/2,eW,eH,4); ctx.clip();
+      const m=this.mood;
+      if(m==='happy'||m==='excited'){
+        ctx.strokeStyle=col; ctx.lineWidth=3;
+        ctx.beginPath(); ctx.arc(ex,ey+7,eH*.7,Math.PI,0,false); ctx.stroke();
+        ctx.fillStyle=ha(col,.18);
+        ctx.beginPath(); ctx.arc(ex,ey+7,eH*.7,Math.PI,0,false);
+        ctx.lineTo(ex+eH*.7,ey+7); ctx.lineTo(ex-eH*.7,ey+7); ctx.fill();
+        if(m==='excited'){
+          ctx.fillStyle=col;
+          ctx.beginPath(); ctx.arc(ex+8,ey-4,2,0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex-9,ey-5,1.5,0,Math.PI*2); ctx.fill();
+        }
+      } else if(m==='sad'){
+        ctx.strokeStyle=col; ctx.lineWidth=3;
+        ctx.beginPath(); ctx.arc(ex,ey-7,eH*.7,0,Math.PI,false); ctx.stroke();
+        ctx.fillStyle=ha(col,.18);
+        ctx.beginPath(); ctx.arc(ex,ey-7,eH*.7,0,Math.PI,false);
+        ctx.lineTo(ex-eH*.7,ey-7); ctx.fill();
+      } else if(m==='surprised'){
+        const r=Math.min(eW,eH)/2-2;
+        ctx.strokeStyle=col; ctx.lineWidth=2.5;
+        ctx.beginPath(); ctx.arc(ex,ey,r,0,Math.PI*2); ctx.stroke();
+        ctx.fillStyle=col;
+        ctx.beginPath(); ctx.arc(ex+this.s.lx*3,ey+this.s.ly*2,4,0,Math.PI*2); ctx.fill();
+      } else if(m==='angry'){
+        ctx.strokeStyle=col; ctx.lineWidth=3.5;
+        const da=side>.0?5:-1, db=side<.0?5:-1;
+        ctx.beginPath(); ctx.moveTo(ex-eW/2+2,ey-3+da); ctx.lineTo(ex+eW/2-2,ey-3+db); ctx.stroke();
+        ctx.lineWidth=2.5;
+        ctx.beginPath(); ctx.moveTo(ex-eW/2+4,ey+5); ctx.lineTo(ex+eW/2-4,ey+5); ctx.stroke();
+      } else if(m==='thinking'){
+        if(side<0){
+          ctx.fillStyle='#08081a'; ctx.fillRect(ex-eW/2,ey-eH/2,eW,eH*.38);
+          ctx.strokeStyle=col; ctx.lineWidth=2.5;
+          ctx.beginPath(); ctx.moveTo(ex-eW/2+3,ey-1); ctx.lineTo(ex+eW/2-3,ey-1); ctx.stroke();
+        } else {
+          ctx.fillStyle=col; ctx.beginPath(); ctx.arc(ex,ey-3,5,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle='rgba(255,255,255,.65)';
+          ctx.beginPath(); ctx.arc(ex-2,ey-5,1.5,0,Math.PI*2); ctx.fill();
+        }
+      } else if(m==='sleepy'){
+        const dr=0.32+Math.sin(ts*.0009)*.05;
+        ctx.fillStyle='#08081a'; ctx.fillRect(ex-eW/2,ey-eH/2,eW,eH*dr);
+        ctx.strokeStyle=col; ctx.lineWidth=2;
+        ctx.beginPath(); ctx.moveTo(ex-eW/2+3,ey-1); ctx.lineTo(ex+eW/2-3,ey-1); ctx.stroke();
+      } else {
+        // Neutral — LED with pupil
+        ctx.fillStyle=ha(col,.14); ctx.fillRect(ex-eW/2+3,ey-eH/2+3,eW-6,eH-6);
+        const px=ex+this.s.lx*5, py=ey+this.s.ly*3;
+        ctx.fillStyle=col; ctx.beginPath(); ctx.arc(px,py,5.5,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.7)';
+        ctx.beginPath(); ctx.arc(px-1.5,py-1.8,2,0,Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    });
+    ctx.shadowBlur=0;
+  }
+
+  _mouth(ctx,cx,cy,col,ts){
+    const my=cy+35;
+    ctx.save();
+    ctx.strokeStyle=col; ctx.fillStyle=col;
+    ctx.shadowColor=col; ctx.shadowBlur=9;
+    ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.lineJoin='round';
+    if(this.speak&&this.s.mouthO>.08){
+      // Voice bars
+      const bars=7,bw=3.5,gap=3,total=bars*bw+(bars-1)*gap;
+      let bx=cx-total/2;
+      for(let i=0;i<bars;i++){
+        const h=3+Math.abs(Math.sin(ts*.011+i*.75))*14*this.s.mouthO;
+        ctx.fillRect(bx,my-h/2,bw,h); bx+=bw+gap;
+      }
+    } else {
+      const m=this.mood;
+      if(m==='happy'){ctx.beginPath();ctx.arc(cx,my-8,14,.1*Math.PI,.9*Math.PI);ctx.stroke()}
+      else if(m==='excited'){
+        ctx.beginPath();ctx.arc(cx,my-6,17,.05*Math.PI,.95*Math.PI);ctx.stroke();
+        ctx.fillStyle='rgba(255,255,255,.45)';
+        ctx.beginPath();ctx.arc(cx,my-6,11,.1*Math.PI,.9*Math.PI);ctx.fill();
+      }
+      else if(m==='sad'){ctx.beginPath();ctx.arc(cx,my+8,14,1.1*Math.PI,1.9*Math.PI);ctx.stroke()}
+      else if(m==='surprised'){ctx.beginPath();ctx.ellipse(cx,my,9,11,0,0,Math.PI*2);ctx.stroke()}
+      else if(m==='angry'){
+        ctx.beginPath();
+        for(let i=0;i<7;i++)ctx.lineTo(cx-18+i*6,my+(i%2===0?-3:3));
+        ctx.stroke();
+      }
+      else if(m==='thinking'){
+        [-11,0,11].forEach((ox,i)=>{
+          ctx.globalAlpha=.35+i*.3;
+          ctx.beginPath();ctx.arc(cx+ox,my,2.8,0,Math.PI*2);ctx.fill();
+        });
+        ctx.globalAlpha=1;
+      }
+      else if(m==='sleepy'){
+        ctx.beginPath();
+        ctx.moveTo(cx-15,my);
+        ctx.bezierCurveTo(cx-7,my+4,cx+7,my-4,cx+15,my);
+        ctx.stroke();
+      }
+      else{ctx.beginPath();ctx.moveTo(cx-13,my);ctx.lineTo(cx+13,my);ctx.stroke()}
+    }
+    ctx.restore();
+  }
+
+  _rr(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+    ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+    ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+  }
+}
+
+// =========================================
+//  CHAT
+// =========================================
+function addMsg(role, text, mood) {
+  const c = document.getElementById('chat');
+  const w = document.createElement('div');
+  w.className = `mwrap ${role}`;
+  const lb = document.createElement('div');
+  lb.className = 'mlabel'; lb.textContent = role==='emo'?'EMO':'YOU';
+  const b = document.createElement('div');
+  b.className = 'mbubble'; b.textContent = text;
+  if(role==='emo'&&mood) b.style.borderColor = ha(MC[mood]?.col||'#00e5ff',.22);
+  w.appendChild(lb); w.appendChild(b); c.appendChild(w);
+  c.scrollTop = c.scrollHeight;
+}
+
+function showDots() {
+  const c = document.getElementById('chat');
+  const w = document.createElement('div');
+  w.className = 'mwrap emo'; w.id = 'dots';
+  const lb = document.createElement('div');
+  lb.className = 'mlabel'; lb.textContent = 'EMO';
+  const b = document.createElement('div');
+  b.className = 'mbubble';
+  const d = document.createElement('div');
+  d.className = 'tdots';
+  d.innerHTML = '<div class="tdot"></div><div class="tdot"></div><div class="tdot"></div>';
+  b.appendChild(d); w.appendChild(lb); w.appendChild(b); c.appendChild(w);
+  c.scrollTop = c.scrollHeight;
+}
+function hideDots() { const el=document.getElementById('dots'); if(el) el.remove(); }
+
+// =========================================
+//  AI / SEND
+// =========================================
+async function sendMsg() {
+  const inp = document.getElementById('txt');
+  const text = inp.value.trim();
+  if(!text||loading) return;
+  inp.value = '';
+  addMsg('user', text);
+
+  if(!apiKey) {
+    const fb = [
+      "*beep* I'd love to respond with my full brain — but I need an API key! Refresh to add one 🤖",
+      "*boop* Running in limited mode without AI. Refresh the page and enter your Anthropic key! 😅",
+      "My AI circuits are offline. Refresh and enter an Anthropic API key to unlock me! 💙",
+    ];
+    setTimeout(()=>{ addMsg('emo',fb[Math.floor(Math.random()*fb.length)],'sad'); setMood('sad'); },400);
+    return;
+  }
+
+  loading = true;
+  setMood('thinking'); setStatus('EMO is thinking…');
+  showDots(); updateSendBtn();
+
+  const hist = [...history, {role:'user',content:text}];
+  try {
+    const top = detectedExpr
+      ? Object.entries(detectedExpr).sort((a,b)=>b[1]-a[1])[0]?.[0]
+      : null;
+    const sys = SYS + (top?`\n\nDetected user emotion from webcam: ${top}`:'');
+
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,system:sys,messages:hist}),
+    });
+    const data = await res.json();
+    if(data.error) throw new Error(data.error.message);
+
+    const reply = data.content?.[0]?.text || "*bzzt* Something glitched! 😅";
+    const emoMood = guessMood(reply);
+    hideDots(); addMsg('emo', reply, emoMood);
+    setMood(emoMood);
+    history = [...hist, {role:'assistant',content:reply}];
+    if(voiceOn) speak(reply, emoMood);
+  } catch(e) {
+    hideDots();
+    addMsg('emo','*bzzt* Oops! My circuits got tangled 😅 Check your API key or try again!','sad');
+    setMood('sad'); console.error(e);
+  }
+  loading = false; setStatus('ONLINE'); updateSendBtn();
+}
+
+function guessMood(t) {
+  const l = t.toLowerCase();
+  if(/\b(happy|wonderful|love|great|amazing|yay|hooray|delightful)\b/.test(l)) return 'happy';
+  if(/\b(excited|wow|incredible|awesome|thrilled|woo)\b|!!!/.test(l)) return 'excited';
+  if(/\b(sad|sorry|unfortunate|miss|tough|hurt|disappointed)\b/.test(l)) return 'sad';
+  if(/\b(hmm|think|wonder|consider|perhaps|curious|interesting)\b/.test(l)) return 'thinking';
+  if(/\b(oh|really|surprising|what|whoops)\b|\?!/.test(l)) return 'surprised';
+  if(/\b(tired|sleepy|rest|night|dream|yawn)\b/.test(l)) return 'sleepy';
+  if(/\b(angry|frustrated|annoyed|ugh|mad)\b/.test(l)) return 'angry';
+  return 'neutral';
+}
+
+function updateSendBtn() {
+  const b = document.getElementById('btn-send');
+  const t = document.getElementById('txt').value.trim();
+  b.disabled = loading || !t;
+  b.classList.toggle('send-on', !!t && !loading);
+}
+
+function qi(t) { document.getElementById('txt').value=t; document.getElementById('txt').focus(); updateSendBtn(); }
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('txt').addEventListener('input', updateSendBtn);
+});
+
+// =========================================
+//  VOICE SYNTHESIS (TTS)
+// =========================================
+function speak(text, mood) {
+  if(!voiceOn||!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const clean = text.replace(/\*[^*]+\*/g,'').replace(/[\u{1F300}-\u{1FFFF}]/gu,'').trim();
+  const u = new SpeechSynthesisUtterance(clean);
+  const en = MC[mood]?.energy??0.5;
+  u.pitch = 1.25 + en*.45;
+  u.rate  = 1.0 + en*.28;
+  u.volume = 0.88;
+  const vl = window.speechSynthesis.getVoices();
+  const pv = vl.find(v=>['Samantha','Karen','Tessa','Fiona','Google UK English Female'].some(n=>v.name.includes(n)));
+  if(pv) u.voice = pv;
+  u.onstart = () => { if(robot) robot.setSpeaking(true); };
+  u.onend = u.onerror = () => { if(robot) robot.setSpeaking(false); };
+  window.speechSynthesis.speak(u);
+}
+
+function toggleVoice() {
+  voiceOn = !voiceOn;
+  const b = document.getElementById('btn-voice');
+  b.textContent = voiceOn ? '🔊 Voice' : '🔇 Mute';
+  b.classList.toggle('on', voiceOn);
+  if(!voiceOn) window.speechSynthesis?.cancel();
+}
+
+// =========================================
+//  VOICE RECOGNITION (STT)
+// =========================================
+function toggleVoiceIn() {
+  if(listening) { recognition?.stop(); return; }
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) { setStatus('Voice not supported here'); return; }
+  recognition = new SR();
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.lang = 'en-US';
+  recognition.onstart = () => {
+    listening = true;
+    setMood('thinking'); setStatus('Listening…');
+    document.getElementById('btn-mic').classList.add('mic-on');
+    if(robot) robot.setListening(true);
+  };
+  recognition.onresult = e => {
+    document.getElementById('txt').value = e.results[0][0].transcript;
+    updateSendBtn();
+  };
+  recognition.onend = () => {
+    listening = false; setStatus('ONLINE');
+    document.getElementById('btn-mic').classList.remove('mic-on');
+    if(robot) robot.setListening(false);
+    const t = document.getElementById('txt').value.trim();
+    if(t) sendMsg();
+  };
+  recognition.onerror = () => {
+    listening = false; setStatus('Voice error, try again');
+    document.getElementById('btn-mic').classList.remove('mic-on');
+    if(robot) robot.setListening(false);
+  };
+  recognition.start();
+}
+
+// =========================================
+//  CAMERA + FACE DETECTION
+// =========================================
+async function toggleCamera() {
+  if(camOn) {
+    stream?.getTracks().forEach(t=>t.stop()); stream=null;
+    if(faceTick) { clearInterval(faceTick); faceTick=null; }
+    const v=document.getElementById('cam-vid');
+    v.srcObject=null; v.style.display='none';
+    document.getElementById('cam-ph').style.display='';
+    document.getElementById('btn-cam').classList.remove('on');
+    document.getElementById('cam-box').style.borderColor='';
+    document.getElementById('expr-row').style.display='none';
+    camOn=false; setStatus('ONLINE'); return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:320,height:240}});
+    const v = document.getElementById('cam-vid');
+    v.srcObject = stream; v.style.display = 'block';
+    document.getElementById('cam-ph').style.display = 'none';
+    document.getElementById('btn-cam').classList.add('on');
+    camOn = true;
+    setStatus('Loading face models…');
+    document.getElementById('cam-overlay').style.display = 'flex';
+    try {
+      const URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+      await faceapi.nets.tinyFaceDetector.loadFromUri(URL);
+      await faceapi.nets.faceExpressionNet.loadFromUri(URL);
+      faceReady = true;
+      document.getElementById('cam-overlay').style.display = 'none';
+      document.getElementById('cam-box').style.borderColor = MC[curMood].col;
+      setStatus('Face detection active 👀');
+      faceTick = setInterval(async()=>{
+        if(!v||!faceReady) return;
+        try {
+          const d = await faceapi
+            .detectSingleFace(v,new faceapi.TinyFaceDetectorOptions({inputSize:160}))
+            .withFaceExpressions();
+          if(d) {
+            detectedExpr = d.expressions;
+            const top = Object.entries(d.expressions).sort((a,b)=>b[1]-a[1])[0];
+            document.getElementById('expr-row').style.display = 'block';
+            document.getElementById('expr-txt').textContent = `${top[0]} (${(top[1]*100).toFixed(0)}%)`;
+            const mp={happy:'happy',sad:'sad',surprised:'surprised',angry:'angry',
+              fearful:'surprised',disgusted:'angry',neutral:'neutral'};
+            setMood(mp[top[0]]||'neutral');
+          }
+        } catch(e){}
+      },1600);
+    } catch(e) {
+      document.getElementById('cam-overlay').style.display = 'none';
+      setStatus('Face models unavailable');
+      console.warn('face-api error:',e);
+    }
+  } catch(e) {
+    setStatus('Camera permission denied');
+  }
+}
+
+// =========================================
+//  RESET
+// =========================================
+function resetChat() {
+  history = []; detectedExpr = null;
+  document.getElementById('chat').innerHTML = '';
+  document.getElementById('expr-row').style.display = 'none';
+  window.speechSynthesis?.cancel();
+  if(robot) { robot.setSpeaking(false); robot.setListening(false); }
+  addMsg('emo','*beep boop* Memory wiped! Hello again! 🤖 What shall we talk about?','excited');
+  setMood('excited'); setStatus('ONLINE');
+}
+</script>
+</body>
+</html>
